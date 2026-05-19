@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>S3 Media Storage — Demo</title>
+<meta name="description" content="Demo aplikasi upload dan tampil media menggunakan SeaweedFS S3 Object Storage">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:#080c14;color:#e2e8f0;min-height:100vh}
+
+/* Header */
+.header{background:linear-gradient(135deg,#0f172a 0%,#1a1f35 100%);border-bottom:1px solid rgba(99,102,241,.2);padding:16px 32px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;backdrop-filter:blur(12px)}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-icon{width:36px;height:36px;background:linear-gradient(135deg,#6366f1,#8b5cf6);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+.logo h1{font-size:1.1rem;font-weight:600;background:linear-gradient(135deg,#a5b4fc,#c4b5fd);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.logo p{font-size:0.7rem;color:#475569;margin-top:1px}
+.header-badge{background:rgba(99,102,241,.15);border:1px solid rgba(99,102,241,.3);color:#a5b4fc;font-size:0.7rem;padding:4px 12px;border-radius:20px}
+
+/* Main layout */
+.main{max-width:1100px;margin:0 auto;padding:32px 24px}
+
+/* Upload zone */
+.upload-section{margin-bottom:40px}
+.upload-card{background:linear-gradient(135deg,rgba(99,102,241,.08),rgba(139,92,246,.05));border:2px dashed rgba(99,102,241,.3);border-radius:20px;padding:48px 32px;text-align:center;cursor:pointer;transition:all .3s;position:relative;overflow:hidden}
+.upload-card::before{content:'';position:absolute;top:-50%;left:-50%;width:200%;height:200%;background:radial-gradient(circle,rgba(99,102,241,.05) 0%,transparent 60%);pointer-events:none}
+.upload-card:hover,.upload-card.dragover{border-color:rgba(99,102,241,.6);background:linear-gradient(135deg,rgba(99,102,241,.12),rgba(139,92,246,.08));transform:scale(1.005)}
+.upload-icon{font-size:3rem;margin-bottom:16px;display:block}
+.upload-card h2{font-size:1.2rem;font-weight:600;color:#c4b5fd;margin-bottom:8px}
+.upload-card p{font-size:0.85rem;color:#64748b;line-height:1.6}
+.upload-card .highlight{color:#a5b4fc;font-weight:500}
+input[type=file]{display:none}
+
+/* Progress */
+.progress-wrap{display:none;margin-top:24px}
+.progress-bar-bg{background:#1e293b;border-radius:8px;height:6px;overflow:hidden}
+.progress-bar{height:100%;background:linear-gradient(90deg,#6366f1,#8b5cf6);width:0%;transition:width .3s;border-radius:8px}
+.progress-info{display:flex;justify-content:space-between;margin-top:8px;font-size:0.75rem;color:#64748b}
+
+/* Status toast */
+.toast{position:fixed;bottom:24px;right:24px;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:14px 20px;font-size:0.85rem;max-width:360px;z-index:1000;transform:translateY(100px);opacity:0;transition:all .3s;display:flex;align-items:center;gap:10px}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.success{border-color:rgba(74,222,128,.3);background:rgba(5,46,22,.8)}
+.toast.error{border-color:rgba(248,113,113,.3);background:rgba(69,10,10,.8)}
+
+/* Gallery */
+.gallery-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.gallery-header h3{font-size:1rem;font-weight:600;color:#94a3b8}
+.gallery-header .count{background:rgba(99,102,241,.2);color:#a5b4fc;font-size:0.75rem;padding:3px 10px;border-radius:20px}
+.btn-refresh{background:transparent;border:1px solid #334155;color:#64748b;padding:6px 14px;border-radius:8px;font-size:0.75rem;cursor:pointer;transition:all .2s;font-family:inherit}
+.btn-refresh:hover{border-color:#6366f1;color:#a5b4fc}
+
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.gallery-item{background:#0f172a;border-radius:14px;overflow:hidden;border:1px solid #1e293b;transition:all .3s;position:relative;group:true}
+.gallery-item:hover{border-color:rgba(99,102,241,.4);transform:translateY(-3px);box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.media-wrap{aspect-ratio:4/3;overflow:hidden;background:#030712;position:relative}
+.media-wrap img,.media-wrap video{width:100%;height:100%;object-fit:cover;transition:transform .3s}
+.gallery-item:hover .media-wrap img,.gallery-item:hover .media-wrap video{transform:scale(1.05)}
+.video-badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.7);color:#fff;font-size:0.65rem;padding:3px 8px;border-radius:6px;backdrop-filter:blur(4px)}
+.item-info{padding:12px 14px}
+.item-name{font-size:0.8rem;font-weight:500;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}
+.item-meta{font-size:0.7rem;color:#475569;display:flex;justify-content:space-between;align-items:center}
+.item-actions{display:flex;gap:6px;margin-top:10px}
+.btn-view,.btn-delete{flex:1;padding:6px;border:none;border-radius:6px;font-size:0.72rem;cursor:pointer;transition:all .2s;font-family:inherit;font-weight:500}
+.btn-view{background:rgba(99,102,241,.15);color:#a5b4fc;border:1px solid rgba(99,102,241,.2)}
+.btn-view:hover{background:rgba(99,102,241,.25)}
+.btn-delete{background:rgba(220,38,38,.1);color:#f87171;border:1px solid rgba(220,38,38,.2)}
+.btn-delete:hover{background:rgba(220,38,38,.2)}
+
+/* Empty state */
+.empty{text-align:center;padding:60px 20px;color:#374151}
+.empty .icon{font-size:3rem;margin-bottom:12px;opacity:.4}
+.empty p{font-size:0.9rem;color:#475569}
+
+/* Lightbox */
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:500;display:none;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
+.lightbox.open{display:flex}
+.lightbox-inner{position:relative;max-width:90vw;max-height:90vh}
+.lightbox-inner img,.lightbox-inner video{max-width:90vw;max-height:85vh;object-fit:contain;border-radius:12px}
+.lightbox-close{position:absolute;top:-40px;right:0;background:transparent;border:none;color:#94a3b8;font-size:1.5rem;cursor:pointer}
+.lightbox-close:hover{color:#fff}
+
+/* Loading spinner */
+.spinner{width:40px;height:40px;border:3px solid #1e293b;border-top-color:#6366f1;border-radius:50%;animation:spin .8s linear infinite;margin:40px auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Uploading overlay on card */
+.uploading-overlay{position:absolute;inset:0;background:rgba(8,12,20,.85);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;border-radius:18px;z-index:10}
+.uploading-overlay.show{display:flex}
+.uploading-overlay p{font-size:0.85rem;color:#a5b4fc}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon">☁️</div>
+    <div>
+      <h1>S3 Media Storage</h1>
+      <p>SeaweedFS Object Storage — dukodu-app</p>
+    </div>
+  </div>
+  <span class="header-badge">✅ Correct Pattern Demo</span>
+</div>
+
+<div class="main">
+
+  <!-- Upload -->
+  <div class="upload-section">
+    <div class="upload-card" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="uploading-overlay" id="uploading-overlay">
+        <div class="spinner" style="margin:0"></div>
+        <p id="upload-progress-text">Mengupload...</p>
+      </div>
+      <span class="upload-icon">📤</span>
+      <h2>Upload Gambar atau Video</h2>
+      <p>Drag & drop file ke sini, atau <span class="highlight">klik untuk memilih file</span></p>
+      <p style="margin-top:8px">JPG, PNG, GIF, WebP, MP4, WebM &bull; Maksimal 256MB</p>
+    </div>
+    <input type="file" id="file-input" accept="image/*,video/*" multiple>
+  </div>
+
+  <!-- Gallery -->
+  <div class="gallery-header">
+    <div style="display:flex;align-items:center;gap:12px">
+      <h3>📁 Media Gallery</h3>
+      <span class="count" id="file-count">0 file</span>
+    </div>
+    <button class="btn-refresh" onclick="loadGallery()">🔄 Refresh</button>
+  </div>
+  <div id="gallery" class="gallery">
+    <div class="empty"><div class="icon">🖼️</div><p>Belum ada file. Upload sekarang!</p></div>
+  </div>
+</div>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox(event)">
+  <div class="lightbox-inner" id="lightbox-inner">
+    <button class="lightbox-close" onclick="closeLightbox()">✕</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+const dropZone     = document.getElementById('drop-zone');
+const fileInput    = document.getElementById('file-input');
+const gallery      = document.getElementById('gallery');
+const fileCount    = document.getElementById('file-count');
+const overlay      = document.getElementById('uploading-overlay');
+const progressText = document.getElementById('upload-progress-text');
+
+// ── Drag & drop ─────────────────────────────────────────────
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  uploadFiles([...e.dataTransfer.files]);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) uploadFiles([...fileInput.files]);
+});
+
+// ── Toast ────────────────────────────────────────────────────
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.className = `toast ${type} show`;
+  t.innerHTML = (type==='success'?'✅':'❌') + ` <span>${msg}</span>`;
+  setTimeout(() => t.className = 'toast', 3500);
+}
+
+// ── Upload ───────────────────────────────────────────────────
+async function uploadFiles(files) {
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    overlay.classList.add('show');
+    progressText.textContent = `Mengupload ${i+1}/${files.length}: ${file.name}`;
+
+    const fd = new FormData();
+    fd.append('file', file);
+
+    try {
+      const res  = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      showToast(`${file.name} berhasil diupload`);
+    } catch(err) {
+      showToast(`Gagal upload ${file.name}: ${err.message}`, 'error');
+    }
+  }
+  overlay.classList.remove('show');
+  fileInput.value = '';
+  loadGallery();
+}
+
+// ── Gallery ──────────────────────────────────────────────────
+async function loadGallery() {
+  gallery.innerHTML = '<div class="spinner"></div>';
+  try {
+    const res   = await fetch('/api/files');
+    const files = await res.json();
+
+    fileCount.textContent = `${files.length} file`;
+
+    if (files.length === 0) {
+      gallery.innerHTML = '<div class="empty"><div class="icon">🖼️</div><p>Belum ada file. Upload sekarang!</p></div>';
+      return;
+    }
+
+    gallery.innerHTML = files.map(f => {
+      const isVideo    = f.object_name.match(/\.(mp4|webm|ogg|mov|avi)$/i);
+      const name       = f.object_name.split('/').pop();
+      const size       = f.size > 1024*1024 ? (f.size/1024/1024).toFixed(1)+'MB' : (f.size/1024).toFixed(0)+'KB';
+      const date       = new Date(f.last_modified).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'});
+      const mediaHtml  = isVideo
+        ? `<video src="${f.url}" muted preload="metadata"></video><span class="video-badge">▶ Video</span>`
+        : `<img src="${f.url}" alt="${name}" loading="lazy">`;
+
+      return `
+        <div class="gallery-item">
+          <div class="media-wrap">${mediaHtml}</div>
+          <div class="item-info">
+            <div class="item-name" title="${name}">${name}</div>
+            <div class="item-meta"><span>${date}</span><span>${size}</span></div>
+            <div class="item-actions">
+              <button class="btn-view" onclick="openLightbox('${f.url}','${isVideo?'video':'image'}')">🔍 Lihat</button>
+              <button class="btn-delete" onclick="deleteFile('${encodeURIComponent(f.object_name)}',this)">🗑️ Hapus</button>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  } catch(err) {
+    gallery.innerHTML = `<div class="empty"><div class="icon">❌</div><p>Gagal memuat file: ${err.message}</p></div>`;
+  }
+}
+
+// ── Delete ───────────────────────────────────────────────────
+async function deleteFile(encodedKey, btn) {
+  if (!confirm('Hapus file ini?')) return;
+  const key = decodeURIComponent(encodedKey);
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/files?key=${encodeURIComponent(key)}`, { method:'DELETE' });
+    if (!res.ok) throw new Error('Delete failed');
+    showToast('File berhasil dihapus');
+    loadGallery();
+  } catch(err) {
+    showToast('Gagal menghapus file', 'error');
+    btn.disabled = false;
+  }
+}
+
+// ── Lightbox ─────────────────────────────────────────────────
+function openLightbox(url, type) {
+  const inner = document.getElementById('lightbox-inner');
+  const media = type === 'video'
+    ? `<video src="${url}" controls autoplay style="max-width:90vw;max-height:85vh;border-radius:12px"></video>`
+    : `<img src="${url}" alt="preview" style="max-width:90vw;max-height:85vh;border-radius:12px">`;
+  inner.innerHTML = `<button class="lightbox-close" onclick="closeLightbox()">✕</button>${media}`;
+  document.getElementById('lightbox').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeLightbox(e) {
+  if (e && e.target !== document.getElementById('lightbox')) return;
+  const lb = document.getElementById('lightbox');
+  lb.classList.remove('open');
+  lb.querySelector('video')?.pause();
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', e => { if(e.key==='Escape') closeLightbox({target:document.getElementById('lightbox')}); });
+
+// ── Init ─────────────────────────────────────────────────────
+loadGallery();
+</script>
+</body>
+</html>

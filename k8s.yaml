@@ -1,0 +1,110 @@
+---
+# ── Namespace ─────────────────────────────────────────────────
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-s3
+---
+# ── Secret (S3 Credentials) ──────────────────────────────────
+apiVersion: v1
+kind: Secret
+metadata:
+  name: demo-s3-secret
+  namespace: demo-s3
+type: Opaque
+stringData:
+  S3_ENDPOINT: "s3c.transhybrid.net.id"
+  S3_ACCESS_KEY: "dukodu_dev"
+  S3_SECRET_KEY: "Duk0du!S3cure2026"
+  S3_BUCKET: "dukodu-app"
+  S3_USE_SSL: "true"
+  S3_REGION: "us-east-1"
+  PUBLIC_ENDPOINT: "https://s3c.transhybrid.net.id"
+---
+# ── Deployment ────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-s3
+  namespace: demo-s3
+  labels:
+    app: demo-s3
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: demo-s3
+  template:
+    metadata:
+      labels:
+        app: demo-s3
+    spec:
+      containers:
+        - name: demo-s3
+          image: ghcr.io/transhybrid/demo-s3:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3456
+          envFrom:
+            - secretRef:
+                name: demo-s3-secret
+          env:
+            - name: PORT
+              value: "3456"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3456
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3456
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+# ── Service ───────────────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-s3
+  namespace: demo-s3
+spec:
+  selector:
+    app: demo-s3
+  ports:
+    - port: 80
+      targetPort: 3456
+  type: ClusterIP
+---
+# ── Ingress ───────────────────────────────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-s3
+  namespace: demo-s3
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "256m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: demo-s3.transhybrid.net.id
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: demo-s3
+                port:
+                  number: 80
