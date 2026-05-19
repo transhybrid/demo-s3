@@ -39,9 +39,11 @@ spec:
       labels:
         app: demo-s3
     spec:
+      imagePullSecrets:
+        - name: harbor-pull-secret
       containers:
         - name: demo-s3
-          image: ghcr.io/transhybrid/demo-s3:latest
+          image: harbor.transhybrid.net.id/library/demo-s3:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 3456
